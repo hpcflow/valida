@@ -10,6 +10,8 @@ from valida.errors import (
     MalformedDataPathSpec,
 )
 
+_MISSING = object()
+
 
 def get_container_value_condition(
     condition,
@@ -391,12 +393,12 @@ class DataPath:
 
         return data
 
-    def get_data(self, data=None, return_paths=False):
+    def get_data(self, data=_MISSING, return_paths=False):
         """Get the data specified by this path."""
 
-        if self.source_data:
+        if self.source_data is not None:
             data = self.source_data
-        elif not data:
+        elif data is _MISSING or (self.parts and not data):
             raise ValueError("Specify the `data` from which to get sub-data.")
 
         if not self.parts:

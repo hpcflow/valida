@@ -100,12 +100,30 @@ class Rule:
         else:
             return out
 
-    def test(self, data, _data_copy=None):
-        if not isinstance(data, Data):
-            data = Data(data)
+    def _prepare_data(self, data):
+        if isinstance(data, Data):
+            return data
+        if self.path.parts or isinstance(data, (list, dict)):
+            return Data(data)
+        # An empty path can address a scalar directly.
+        return data
 
+    def _cast_datum(self, datum):
+        for source_type, cast in self.cast.items():
+            if isinstance(datum, source_type):
+                try:
+                    return cast(datum)
+                except TypeError:
+                    pass
+        return datum
+
+    def test(self, data, _data_copy=None):
+        data = self._prepare_data(data)
         if not self.cast:
             data_copy = data
+        elif not self.path.parts:
+            root = data.original if isinstance(data, Data) else data
+            data_copy = self._cast_datum(copy.deepcopy(root))
         else:
             data_copy = _data_copy or copy.deepcopy(data.get_original())
             sub_data = self.path.get_data(data, return_paths=True)
@@ -114,15 +132,7 @@ class Rule:
                 sub_data = [sub_data]
             if path_exists:
                 for datum, datum_path in sub_data:
-                    for k, v in self.cast.items():
-                        if isinstance(datum, k):
-                            try:
-                                datum = v(datum)
-                                break
-                            except TypeError:
-                                pass
-                    datum_path = DataPath(*datum_path)
-                    set_datum(data_copy, datum_path, datum)
+                    set_datum(data_copy, DataPath(*datum_path), self._cast_datum(datum))
 
         return RuleTest(self, data_copy)
 
@@ -145,11 +155,8 @@ class RuleTestFailureItem:
 
 class RuleTest:
     def __init__(self, rule, data):
-        if not isinstance(data, Data):
-            data = Data(data)
-
         self.rule = rule
-        self.data = data
+        self.data = rule._prepare_data(data)
 
         self._tested = False  # assigned by `_test()` - True if the rule path existed
         self._is_valid = None  # assigned by `_test()`
